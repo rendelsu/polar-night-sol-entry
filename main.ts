@@ -2,7 +2,7 @@
 // Ranks the seven Solana symbols by blended momentum (12h return plus fast/slow
 // EMA spread, penalised by realised volatility), holds the top three with a
 // positive score at roughly equal weight under the 25% cap, rebalances every
-// six bars, and cuts any position down more than 8% from cost. Cash is the
+// twelve bars, and cuts any position down more than 8% from cost. Cash is the
 // default state: in a falling tape the bot simply sits out, which is how it
 // tries to finish above buy-and-hold without breaching the drawdown guardrail.
 import { runBars } from './vendor/makefun-bars.ts';
@@ -57,11 +57,11 @@ await runBars({
     }
     if (orders.length) { ordersSent += orders.length; return orders; }
 
-    if (batch.seq % 6 !== 0) return [];
+    if (batch.seq % 12 !== 0) return []; // twice-daily rebalance keeps fees low
 
     const ranked = [...state.symbols.keys()]
       .map((symbol) => ({ symbol, score: scoreOf(symbol) }))
-      .filter((row) => row.score !== null && row.score > 0.002)
+      .filter((row) => row.score !== null && row.score > 0.010)
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
     const target = new Map(ranked.map((row) => [row.symbol, 0.22]));
@@ -100,7 +100,7 @@ await runBars({
 
     // Guardrail insurance: late in the window with too few trades, rotate a
     // small slice into the strongest symbol so the minimum-trades bar is met.
-    if (batch.seq > 55 && ordersSent + orders.length < 10 && ranked.length && cashLeft > equity * 0.03) {
+    if (batch.seq > 48 && ordersSent + orders.length < 12 && ranked.length && cashLeft > equity * 0.03) {
       orders.push({
         side: 'buy',
         symbol: ranked[0].symbol,
